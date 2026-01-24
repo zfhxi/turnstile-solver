@@ -24,7 +24,7 @@
    ```
 3. **启动容器**：
 
-	```bash
+```bash
 docker run -d \
   -p 5005:5000 \
   -p 5901:5901 \
@@ -33,7 +33,7 @@ docker run -d \
   --restart always \
   --name solver-pro \
   turnstile-solver
-  ```
+```
 注意：--shm-size=2gb 是必须的，否则 Chrome 容易崩溃。
 
 ------------
@@ -46,19 +46,19 @@ docker run -d \
 
 - 补充：Linux 服务器 (Ubuntu/Debian) 安装 Chrome 运行环境及依赖：
 
-	```
+```
 wget [https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb](https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb)
 sudo apt install -y ./google-chrome-stable_current_amd64.deb
-# 安装底层依赖
+#安装底层依赖
 sudo apt install -y libnss3 libatk1.0-0 libatk-bridge2.0-0 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2
 ```
 
 - 补充：Linux 服务器 (Ubuntu/Debian)  安装图形环境
 ```
-# 安装图形底层
+#安装图形底层
 sudo apt install -y xvfb x11vnc fluxbox
 
-# 启动环境 (建议写入启动脚本)
+#启动环境 (建议写入启动脚本)
 rm -rf /tmp/.X1-lock /tmp/.X11-unix/X1
 Xvfb :1 -screen 0 1280x720x24 -ac +extension GLX +render -noreset &
 export DISPLAY=:1
@@ -78,7 +78,7 @@ x11vnc -display :1 -passwd your_password -forever -shared -rfbport 5901 &
 ------------
 
 ##  📡 API 使用说明
-####1.  提交验证任务
+#### 1.  提交验证任务
 **接口：GET /turnstile 参数：**
 - url: 目标网站地址
 - sitekey: Turnstile 站点密钥
@@ -92,7 +92,7 @@ curl "hhttp://127.0.0.1:5000/turnstile?url=https://example.com&sitekey=3x0000000
 ```
 {"task_id": "a1b2c3d4"}
 ```
-####2. 查询验证结果
+#### 2. 查询验证结果
 **接口：GET /result 参数：**
 
 - id: 任务 ID
