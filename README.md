@@ -211,6 +211,60 @@ JSON
 ------------
 
 
+## 🩺 服务诊断与网络配置
+
+### 1. 诊断服务是否搭建成功及可访问
+
+在部署宿主机上执行以下命令检查服务监听与可达性：
+
+```bash
+# 本机回环测试
+curl -i --connect-timeout 5 http://127.0.0.1:5005/result
+
+# 宿主机局域网 IP 测试
+curl -i --connect-timeout 5 http://<宿主机IP>:5005/result
+```
+
+- **正常现象**：立即返回 HTTP `404`（未设置 `SOLVER_API_KEY`）或 HTTP `401`（已设置 `SOLVER_API_KEY`），表示服务已正常运行且端口可达。
+- **异常现象**：返回 `Connection refused` 说明容器未运行或端口未映射；返回 `timed out` 说明被防火墙拦截或目标 IP 不可达。
+
+### 2. 判断其他 Docker 容器是否能访问本服务
+
+在调用方容器内部测试连通性：
+
+- **容器内有 `curl` 时**：
+  ```bash
+  docker exec -it <调用方容器名> sh -c 'curl -v --connect-timeout 5 http://<宿主机IP>:5005/result'
+  ```
+- **容器内无 `curl`（如精简 Python 镜像）时**：
+  ```bash
+  docker exec -it <调用方容器名> python3 -c "import socket; s=socket.create_connection(('<宿主机IP>', 5005), 5); print('TCP OK'); s.close()"
+  ```
+
+> **跨容器互通提示**：如果宿主机访问正常，但另一个 Docker 容器内报 `timed out`，通常是由于两个独立 Compose 项目位于不同 Docker 网桥，跨桥访问宿主机映射端口时被 Docker 的 `DOCKER-ISOLATION` 规则（或宿主机防火墙）拦截。
+> 推荐创建共享外部网络（`docker network create solver-net`），让两个容器共同加入 `solver-net`，并通过容器名和内部端口 `http://<solver容器名>:5000` 直连（测试时将上述地址与端口替换为 `('<solver容器名>', 5000)`）。
+
+### 3. 代理环境变量与 `NO_PROXY` 注意事项
+
+如有需要（例如服务器直连目标网络较慢），可以为 `turnstile-solver` 容器配置代理环境变量来加快网络访问与求解速度。
+
+配置代理（或宿主机 Docker 全局自动注入代理）时，**务必在 `NO_PROXY` 和 `no_proxy` 中显式包含字面量 `127.0.0.1`**：
+
+```yaml
+environment:
+  - HTTP_PROXY=http://<代理IP>:<端口>
+  - HTTPS_PROXY=http://<代理IP>:<端口>
+  - http_proxy=http://<代理IP>:<端口>
+  - https_proxy=http://<代理IP>:<端口>
+  - NO_PROXY=127.0.0.1,localhost,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+  - no_proxy=127.0.0.1,localhost,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+```
+
+- **原因**：Playwright 内置的 Node.js 驱动不支持 `NO_PROXY` 中的 CIDR 网段写法（`127.0.0.0/8`），只识别字面量 `127.0.0.1` 或 `localhost`。如果缺少 `127.0.0.1`，Playwright 连接容器本地浏览器 CDP 端口（`http://127.0.0.1:<port>` / `ws://127.0.0.1:<port>`）时会被误转发至代理服务器并返回 `502`，导致报错 `无法连接到 Chrome CDP 端口`。
+
+------------
+
+
 ## 💡 提示与技巧
 - **超时控制**：默认超时为 60 秒；`/createTask` 的 `task.timeout` 可在 10-120 秒间调整。
 

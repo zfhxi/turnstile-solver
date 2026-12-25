@@ -1,5 +1,9 @@
 services:
   turnstile-solver:
+    #build:
+    #  context: .
+    #  dockerfile: Dockerfile
+    image: zfhxi/turnstile-solver:beta
     ports:
       - 5005:5000
       - 5901:5901
@@ -8,10 +12,4 @@ services:
       - SOLVER_API_KEY=${SOLVER_API_KEY:-}
     shm_size: 2gb
     restart: always
-    container_name: solver-pro
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: zfhxi/turnstile-solver:beta
-networks: {}
-
+    container_name: turnstile-solver
