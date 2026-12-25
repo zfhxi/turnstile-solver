@@ -29,12 +29,15 @@ docker run -d \
   -p 5005:5000 \
   -p 5901:5901 \
   -e VNC_PASS=qwe123 \
+  -e SOLVER_API_KEY=your_api_key \
   --shm-size=2gb \
   --restart always \
   --name solver-pro \
   turnstile-solver
 ```
 注意：--shm-size=2gb 是必须的，否则 Chrome 容易崩溃。
+
+`SOLVER_API_KEY` 为可选配置；不设置时接口不鉴权。设置后，调用接口需通过 `X-API-Key` 请求头、`Authorization: Bearer <key>`、JSON 中的 `clientKey`，或 GET 请求的 `key` 参数提供相同密钥。
 
 ------------
 
@@ -82,11 +85,12 @@ x11vnc -display :1 -passwd your_password -forever -shared -rfbport 5901 &
 **接口：GET /turnstile 参数：**
 - url: 目标网站地址
 - sitekey: Turnstile 站点密钥
+- action: 可选，Turnstile action，会写入验证组件的 `data-action`
 
 **示例：**
 
 ```
-curl "hhttp://127.0.0.1:5000/turnstile?url=https://example.com&sitekey=3x00000000000000000000FF"
+curl "http://127.0.0.1:5000/turnstile?url=https://example.com&sitekey=3x00000000000000000000FF&action=login"
 ```
 **响应：**
 ```
@@ -113,11 +117,102 @@ JSON
 }
 ```
 
+#### 3. Capsolver / 2Captcha 风格兼容接口
+
+同时提供 Capsolver / 2Captcha 风格的异步接口。
+
+**POST `/createTask`**
+
+请求：
+
+```json
+{
+  "clientKey": "your_api_key",
+  "task": {
+    "type": "TurnstileTaskProxyless",
+    "websiteURL": "https://example.com/login",
+    "websiteKey": "3x00000000000000000000FF",
+    "action": "login",
+    "timeout": 60
+  }
+}
+```
+
+响应：
+
+```json
+{
+  "errorId": 0,
+  "errorCode": "",
+  "errorDescription": "",
+  "status": "processing",
+  "taskId": "a1b2c3d4e5f60708"
+}
+```
+
+**POST `/getTaskResult`**
+
+请求：
+
+```json
+{
+  "clientKey": "your_api_key",
+  "taskId": "a1b2c3d4e5f60708"
+}
+```
+
+处理中：
+
+```json
+{
+  "errorId": 0,
+  "errorCode": "",
+  "errorDescription": "",
+  "status": "processing",
+  "taskId": "a1b2c3d4e5f60708"
+}
+```
+
+完成：
+
+```json
+{
+  "errorId": 0,
+  "errorCode": "",
+  "errorDescription": "",
+  "status": "ready",
+  "taskId": "a1b2c3d4e5f60708",
+  "solution": {
+    "token": "0.asdfghjkl..."
+  }
+}
+```
+
+失败：
+
+```json
+{
+  "errorId": 1,
+  "errorCode": "ERROR_CAPTCHA_UNSOLVABLE",
+  "errorDescription": "Turnstile verification timed out",
+  "status": "failed",
+  "taskId": "a1b2c3d4e5f60708"
+}
+```
+
+说明：
+
+- `task.type` 支持 `TurnstileTaskProxyless`、`TurnstileTask`、`AntiTurnstileTaskProxyLess`，未填写时可省略。
+- `task.action` 为可选字段，会传递给 Turnstile 组件（如 `login`）。
+- `task.timeout` 为任务整体超时（从创建任务起算），单位秒，范围 `10-120`，默认 `60`。
+- `websiteURL` 支持别名 `url`，`websiteKey` 支持别名 `sitekey`，`taskId` 支持别名 `task_id`。
+- 常见错误码：`ERROR_INVALID_API_KEY`（401）、`ERROR_INVALID_REQUEST`（400）、`ERROR_TASK_NOT_SUPPORTED`（400）、`ERROR_TASK_NOT_FOUND`（HTTP 200，`errorId=1`）、`ERROR_CAPTCHA_UNSOLVABLE`。
+
 ------------
 
 
 ## 💡 提示与技巧
-- **超时控制**：脚本默认超时为 80 秒（20次循环 * 4秒间隔）。如果网络较慢，可适当调大 app.py 中的循环次数。
+- **超时控制**：默认超时为 60 秒；`/createTask` 的 `task.timeout` 可在 10-120 秒间调整。
 
 - **IP 权重**：验证码的成功率与你的服务器 IP 质量高度相关。如果频繁报错，请考虑在 chrome_cmd 中挂载代理。
 
