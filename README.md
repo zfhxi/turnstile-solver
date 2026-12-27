@@ -6,7 +6,7 @@
 
 ## ✨ 核心亮点
 - **拒绝无头(Headless)**：在 Linux 服务器上模拟有头图形环境；实际通过率仍取决于 GPU/桌面环境与出口质量。
-- **原生 VNC 监控**：通过 5901 端口使用 VNC Viewer 等软件远程查看验证码求解过程。
+- **原生 VNC 监控**：通过 5901 端口（可通过 `VNC_PORT` 修改）使用 VNC Viewer 等软件远程查看验证码求解过程。
 - **轻量运行**：仅保留 Xvfb、fluxbox、x11vnc 与 Debian Chromium，不安装完整桌面环境。
 - **域名劫持技术**：在目标站点域名环境下加载验证插件，确保 Sitekey 匹配。
 - **并发槽位管理**：默认最多同时运行 1 个浏览器任务，可通过 `MAX_CONCURRENT_SOLVERS` 环境变量调整；超出自动排队，任务超时仍从创建时间起算。
@@ -37,6 +37,7 @@ docker run -d \
   -p 5005:5000 \
   -p 5901:5901 \
   -e VNC_PASS=qwe123 \
+  -e VNC_PORT=5901 \
   -e SOLVER_API_KEY=your_api_key \
   -e MAX_CONCURRENT_SOLVERS=1 \
   -e SERVER_PORT=5000 \
@@ -49,9 +50,9 @@ docker run -d \
 
 `SOLVER_API_KEY` 为可选配置；不设置时接口不鉴权。设置后，调用接口需通过 `X-API-Key` 请求头、`Authorization: Bearer <key>`、JSON 中的 `clientKey`，或 GET 请求的 `key` 参数提供相同密钥。
 
-`MAX_CONCURRENT_SOLVERS` 为最大并发浏览器任务数，默认 `1`；`SERVER_PORT` 为容器内服务监听端口，默认 `5000`。如修改 `SERVER_PORT`，请同步调整 `-p` 映射，例如 `-e SERVER_PORT=8080 -p 5005:8080`。
+`MAX_CONCURRENT_SOLVERS` 为最大并发浏览器任务数，默认 `1`；`SERVER_PORT` 为容器内服务监听端口，默认 `5000`；`VNC_PORT` 为 VNC 监听端口，默认 `5901`。如修改 `SERVER_PORT` 或 `VNC_PORT`，请同步调整 `-p` 映射，例如 `-e SERVER_PORT=8080 -p 5005:8080 -e VNC_PORT=5902 -p 5902:5902`。
 
-如使用仓库内的 `compose.yaml`，执行 `docker compose up -d --build` 即可按当前 Dockerfile 构建并启动；也可用环境变量覆盖默认值，例如 `MAX_CONCURRENT_SOLVERS=2 SERVER_PORT=8080 docker compose up -d --build`。
+如使用仓库内的 `compose.yaml`，执行 `docker compose up -d --build` 即可按当前 Dockerfile 构建并启动；也可用环境变量覆盖默认值，例如 `MAX_CONCURRENT_SOLVERS=2 SERVER_PORT=8080 VNC_PORT=5902 docker compose up -d --build`。
 
 ### GitHub Actions 发布 Docker Hub 镜像
 
@@ -86,16 +87,17 @@ rm -rf /tmp/.X1-lock /tmp/.X11-unix/X1
 Xvfb :1 -screen 0 1280x720x24 -ac +extension GLX +extension RANDR +render -noreset &
 export DISPLAY=:1
 fluxbox &
-x11vnc -display :1 -passwd your_password -forever -shared -rfbport 5901 -q &
+x11vnc -display :1 -passwd your_password -forever -shared -rfbport "${VNC_PORT:-5901}" -q &
 ```
 ------------
 
 ## 🖥️ 远程桌面监控 (VNC)
 
-容器默认在 `5901` 端口启动 x11vnc，可使用 RealVNC Viewer、TightVNC 或系统自带屏幕共享连接：
+容器默认在 `5901` 端口启动 x11vnc，可通过环境变量 `VNC_PORT` 修改监听端口，并使用 RealVNC Viewer、TightVNC 或系统自带屏幕共享连接：
 
 - 连接地址：`服务器IP:5901`
 - 默认密码：`qwe123`，可通过环境变量 `VNC_PASS` 修改
+- 监听端口：默认 `5901`，可通过 `VNC_PORT` 修改，并同步调整 Docker 端口映射
 - 生产环境建议仅通过 SSH 隧道或防火墙白名单访问 VNC 端口，并务必修改默认密码
 
 ------------

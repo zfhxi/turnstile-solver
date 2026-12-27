@@ -9,6 +9,7 @@ ARG PIP_INDEX_URL
 ENV DEBIAN_FRONTEND=noninteractive
 ENV DISPLAY=:1
 ENV VNC_PASS=qwe123
+ENV VNC_PORT=5901
 ENV MAX_CONCURRENT_SOLVERS=1
 ENV SERVER_PORT=5000
 ENV TZ=Asia/Shanghai
@@ -48,8 +49,8 @@ sleep 2\n\
 fluxbox >/dev/null 2>&1 &\n\
 sleep 1\n\
 \n\
-# 3. 启动 x11vnc (5901 端口，带密码)\n\
-x11vnc -display :1 -passwd "${VNC_PASS:-qwe123}" -forever -shared -rfbport 5901 -q &\n\
+# 3. 启动 x11vnc (默认 5901 端口，带密码，可通过 VNC_PORT 修改)\n\
+x11vnc -display :1 -passwd "${VNC_PASS:-qwe123}" -forever -shared -rfbport "${VNC_PORT:-5901}" -q &\n\
 \n\
 # 4. 启动 Python API\n\
 exec python app.py\n\
