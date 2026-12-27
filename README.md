@@ -261,15 +261,7 @@ curl -i --connect-timeout 5 http://<宿主机IP>:5005/result
   ```
 - **容器内无 `curl`（如精简 Python 镜像）时**：
   ```bash
-  docker exec -it <调用方容器名> python3 -c "
-    import urllib.error
-    import urllib.request
-    try:
-        with urllib.request.urlopen('http://host.docker.internal:5005/result', timeout=5) as r:
-            print(r.status, r.reason)
-    except urllib.error.HTTPError as e:
-        print(e.code, e.reason, e.headers.get('server'))
-    "
+  docker exec -it <调用方容器名> python3 -c "import http.client as h; c=h.HTTPConnection('host.docker.internal', 5005, timeout=5); c.request('GET', '/result'); r=c.getresponse(); print(r.status, r.reason, r.getheader('server'))"
   ```
 
 > **跨容器互通提示**：如果宿主机访问正常，但另一个 Docker 容器内报 `timed out`，通常是由于两个独立 Compose 项目位于不同 Docker 网桥，跨桥访问宿主机映射端口时被 Docker 的 `DOCKER-ISOLATION` 规则（或宿主机防火墙）拦截。
