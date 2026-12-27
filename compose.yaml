@@ -1,15 +1,18 @@
 services:
   turnstile-solver:
-    #build:
-    #  context: .
-    #  dockerfile: Dockerfile
+    build:
+      context: .
+      dockerfile: Dockerfile
     image: zfhxi/turnstile-solver:beta
+    #network_mode: host
     ports:
-      - 5005:5000
-      - 5901:5901
+      - "5005:${SERVER_PORT:-5000}"
+      - "5901:5901"
     environment:
-      - VNC_PASS=qwe123
-      - SOLVER_API_KEY=${SOLVER_API_KEY:-}
+      #- SOLVER_API_KEY=${SOLVER_API_KEY:-}
+      - VNC_PASS=${VNC_PASS:-qwe123}
+      - MAX_CONCURRENT_SOLVERS=${MAX_CONCURRENT_SOLVERS:-1}
+      - SERVER_PORT=${SERVER_PORT:-5000}
     shm_size: 2gb
     restart: always
     container_name: turnstile-solver

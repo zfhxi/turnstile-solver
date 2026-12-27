@@ -28,11 +28,31 @@ tasks = {}
 
 SOLVER_API_KEY = os.getenv("SOLVER_API_KEY", "").strip()
 DEFAULT_SOLVER_TIMEOUT = 60
+solver_semaphore = None
 SUPPORTED_TASK_TYPES = {
     "turnstiletaskproxyless",
     "turnstiletask",
     "antiturnstiletaskproxyless",
 }
+
+
+def read_positive_int_env(name, default, max_value=None):
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning("环境变量 %s=%r 不是有效整数，使用默认值 %s", name, raw, default)
+        return default
+    if value < 1 or (max_value is not None and value > max_value):
+        logger.warning("环境变量 %s=%r 超出范围，使用默认值 %s", name, raw, default)
+        return default
+    return value
+
+
+MAX_CONCURRENT_SOLVERS = read_positive_int_env("MAX_CONCURRENT_SOLVERS", 1)
+SERVER_PORT = read_positive_int_env("SERVER_PORT", 5000, max_value=65535)
 
 
 def build_turnstile_html(sitekey, action=""):
@@ -81,6 +101,38 @@ def check_api_key(payload=None):
     return api_error("ERROR_INVALID_API_KEY", "Invalid API key", 401)
 
 
+def resolve_task_timeout(timeout=None):
+    return max(10, min(int(timeout or DEFAULT_SOLVER_TIMEOUT), 120))
+
+
+async def run_solver_task(task_id, target_url, sitekey, action="", timeout=None):
+    global solver_semaphore
+    if solver_semaphore is None:
+        solver_semaphore = asyncio.Semaphore(MAX_CONCURRENT_SOLVERS)
+
+    remaining = tasks[task_id]["start_time"] + resolve_task_timeout(timeout) - time.time()
+    if remaining <= 0:
+        tasks[task_id]["status"] = "timeout"
+        return
+
+    try:
+        await asyncio.wait_for(solver_semaphore.acquire(), timeout=remaining)
+    except asyncio.TimeoutError:
+        tasks[task_id]["status"] = "timeout"
+        return
+
+    try:
+        await solver_instance.solve_logic(
+            task_id,
+            target_url,
+            sitekey,
+            action=action,
+            timeout=timeout,
+        )
+    finally:
+        solver_semaphore.release()
+
+
 def start_solver_task(target_url, sitekey, action="", timeout=None):
     task_id = uuid.uuid4().hex[:16]
     tasks[task_id] = {
@@ -90,7 +142,7 @@ def start_solver_task(target_url, sitekey, action="", timeout=None):
         "sitekey": sitekey,
         "action": action,
     }
-    asyncio.create_task(solver_instance.solve_logic(
+    asyncio.create_task(run_solver_task(
         task_id,
         target_url,
         sitekey,
@@ -161,6 +213,11 @@ class TurnstileSolver:
         return shutil.which("google-chrome")
 
     async def solve_logic(self, task_id, target_url, sitekey, action="", timeout=None):
+        deadline = tasks[task_id]["start_time"] + resolve_task_timeout(timeout)
+        if time.time() >= deadline:
+            tasks[task_id]["status"] = "timeout"
+            return
+
         executable_path = self.get_chrome_path()
         port = random.randint(10000, 20000)
         profile_path = os.path.join(self.base_dir, f"task_{task_id}")
@@ -212,8 +269,6 @@ class TurnstileSolver:
                 await page.bring_to_front()
 
                 # 探测与模拟点击
-                max_wait = max(10, min(int(timeout or DEFAULT_SOLVER_TIMEOUT), 120))
-                deadline = tasks[task_id]["start_time"] + max_wait
                 while time.time() < deadline:
                     if page.is_closed(): break
                     
@@ -342,4 +397,5 @@ async def get_task_result():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+    logger.info("启动服务: 0.0.0.0:%s, 最大并发: %s", SERVER_PORT, MAX_CONCURRENT_SOLVERS)
+    app.run(host="0.0.0.0", port=SERVER_PORT)
